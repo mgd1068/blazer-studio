@@ -4,6 +4,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 #include <time.h>
+#include <sys/stat.h>
 
 class TestAcceptedButton final : public QQuickItem {
     Q_OBJECT
@@ -20,6 +21,9 @@ class TestAcceptedButton final : public QQuickItem {
 
 class NativeInputIntentTestAccess {
   public:
+    static bool trustedWrapper(const QString &target,uint owner,quint32 mode) {
+        return NativeInputIntentAdapter::trustedCompositorWrapper(target,owner,mode);
+    }
     static void x11(NativeInputIntentAdapter &a, quint32 server, qint64 before, qint64 after) {
         a.m_domain=NativeInputIntentAdapter::Domain::X11Server32;
         a.m_sample={};
@@ -53,6 +57,19 @@ class NativeInputIntentTestAccess {
 class NativeInputIntentTest : public QObject {
     Q_OBJECT
   private slots:
+    void compositorWrapperSurvivesAtomicPackageUpgrade() {
+        const QString wrapper="/usr/bin/kwin_wayland_wrapper";
+        for (const auto &path : {wrapper,wrapper+" (deleted)"}) {
+            QVERIFY(NativeInputIntentTestAccess::trustedWrapper(path,0,S_IFREG|0755));
+            QVERIFY(!NativeInputIntentTestAccess::trustedWrapper(path,1000,S_IFREG|0755));
+            QVERIFY(!NativeInputIntentTestAccess::trustedWrapper(path,0,S_IFREG|0775));
+            QVERIFY(!NativeInputIntentTestAccess::trustedWrapper(path,0,S_IFREG|0757));
+            QVERIFY(!NativeInputIntentTestAccess::trustedWrapper(path,0,S_IFDIR|0755));
+        }
+        for(const auto &path : {QString("/tmp/kwin_wayland_wrapper"),
+                wrapper+" (deleted) extra",wrapper+".old",QString("/usr/bin/kwin_wayland")})
+            QVERIFY(!NativeInputIntentTestAccess::trustedWrapper(path,0,S_IFREG|0755));
+    }
     void focusReleaseDoesNotRevokeCommittedWindowContext() {
         NativeInputIntentAdapter adapter(nullptr,false);
         QSignalSpy holds(&adapter,&NativeInputIntentAdapter::invalidated);

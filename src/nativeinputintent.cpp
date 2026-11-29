@@ -109,14 +109,20 @@ void NativeInputIntentAdapter::probe() {
     xcb_flush(c); // No wait, roundtrip or nested event loop.
 #endif
 }
+bool NativeInputIntentAdapter::trustedCompositorWrapper(const QString &target, uint owner, quint32 mode) {
+    // An atomic package upgrade unlinks the old executable; /proc still names
+    // and stats that exact running inode. Never attest the replacement on disk.
+    return (target == "/usr/bin/kwin_wayland_wrapper" ||
+            target == "/usr/bin/kwin_wayland_wrapper (deleted)") &&
+        owner == 0 && S_ISREG(mode) && (mode & (S_IWGRP | S_IWOTH)) == 0;
+}
 bool NativeInputIntentAdapter::matchesCompositorPeer(qint64 peerPid,qint64 ownerPid,uint uid) {
     if (peerPid<=0 || ownerPid<=0) return false;
     if (peerPid==ownerPid) return true; // Already same-UID SO_PEERCRED, unique DBus owner.
     const auto peerPath=QString("/proc/%1/exe").arg(peerPid);
-    if (QFileInfo(peerPath).symLinkTarget()!="/usr/bin/kwin_wayland_wrapper") return false;
     struct stat info{};
-    if (::stat("/usr/bin/kwin_wayland_wrapper",&info)!=0 || info.st_uid!=0 ||
-        (info.st_mode&(S_IWGRP|S_IWOTH))!=0 || !S_ISREG(info.st_mode)) return false;
+    if (::stat(peerPath.toLocal8Bit().constData(), &info) != 0 ||
+        !trustedCompositorWrapper(QFileInfo(peerPath).symLinkTarget(), info.st_uid, info.st_mode)) return false;
     QFile status(QString("/proc/%1/status").arg(ownerPid));
     if (!status.open(QIODevice::ReadOnly)) return false;
     const auto data=status.read(8193);

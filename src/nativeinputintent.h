@@ -73,6 +73,7 @@ class NativeInputIntentAdapter final : public QObject, public QAbstractNativeEve
     bool m_checkPending = false;
     QString m_compositorOwner;
     qint64 m_peerPid = -1, m_ownerPid = -1;
+    static bool trustedCompositorWrapper(const QString &target, uint owner, quint32 mode);
     static bool matchesCompositorPeer(qint64 peerPid, qint64 ownerPid, uint uid);
     bool compositorPeerStillMatches() const;
     void checkWaylandDomain();
